@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { generateOfficerKeyPair, savePrivateKey, signRecord } from './crypto/keys';
+import { exportPublicKey, generateOfficerKeyPair, savePrivateKey, signRecord } from './crypto/keys';
 import { saveRecordOffline } from './db/localStore';
 
 function App() {
@@ -8,6 +8,7 @@ function App() {
   const handleSetup = async () => {
     setStatus('Generating Keys...');
     const keyPair = await generateOfficerKeyPair();
+    const publicKeyJwk = await exportPublicKey(keyPair.publicKey);
     await savePrivateKey(keyPair.privateKey);
     
     setStatus('Signing and Saving Record...');
@@ -25,7 +26,8 @@ function App() {
     await saveRecordOffline({
       ...recordData,
       hash_value: hash,
-      signature: signature
+      signature: signature,
+      public_key: publicKeyJwk
     });
     
     setStatus('Success! Signed & Saved. Check DevTools.');

@@ -12,6 +12,11 @@ export const generateOfficerKeyPair = async () => {
   }
 };
 
+export const exportPublicKey = async (publicKey) => {
+  const jwk = await window.crypto.subtle.exportKey("jwk", publicKey);
+  return JSON.stringify(jwk);
+};
+
 export const savePrivateKey = async (privateKey) => {
   const { initDB } = await import('../db/localStore.js');
   const db = await initDB();

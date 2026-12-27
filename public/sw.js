@@ -57,7 +57,10 @@ async function syncPendingRecords() {
     const allRecords = await getAllRecords(db);
 
     for (const record of allRecords) {
-      if (record.sync_status === 'synced') continue;
+      // Skip already synced or already flagged tampered records
+      if (record.sync_status === 'synced' || record.sync_status === 'tampered') {
+        continue;
+      }
 
       try {
         const res = await fetch('http://localhost:5000/api/sync', {
@@ -66,10 +69,23 @@ async function syncPendingRecords() {
           body: JSON.stringify(record),
         });
 
-        if (res.ok) {
-          await updateRecord(db, record);
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok && data.verified === true) {
+          // Only mark synced AFTER server cryptographic verification passes
+          await updateRecordStatus(db, record, 'synced');
+          console.log('✅ Verified & marked synced:', record.record_id);
+        } else if (res.status === 400 || data.status === 'tampered') {
+          // Server rejected record as tampered -> mark tampered (stop retrying)
+          await updateRecordStatus(db, record, 'tampered');
+          console.warn(
+            '🚨 Tampered record flagged:',
+            record.record_id,
+            data.reason || ''
+          );
         } else {
-          console.warn('Sync returned non-OK status:', res.status);
+          // Server/network error -> keep offline-saved for retry
+          console.warn('Sync not confirmed, will retry:', res.status);
         }
       } catch (err) {
         console.warn('Sync failed, will retry:', err);
@@ -112,9 +128,9 @@ function getAllRecords(db) {
   });
 }
 
-function updateRecord(db, record) {
+function updateRecordStatus(db, record, status) {
   return new Promise((resolve, reject) => {
-    const updatedRecord = { ...record, sync_status: 'synced' };
+    const updatedRecord = { ...record, sync_status: status };
     const tx = db.transaction('records', 'readwrite');
     const store = tx.objectStore('records');
     const req = store.put(updatedRecord);
